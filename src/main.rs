@@ -2,10 +2,15 @@ use plato_forge_pipeline::{forge_pipeline, SeedInput};
 
 fn main() {
     let seeds: Vec<SeedInput> = (0..59)
-        .map(|i| SeedInput::new(
-            format!("seed tile {} — extracted from plato-torch observation corpus", i),
-            format!("doc-{}", i),
-        ))
+        .map(|i| {
+            SeedInput::new(
+                format!(
+                    "seed tile {} — extracted from plato-torch observation corpus",
+                    i
+                ),
+                format!("doc-{}", i),
+            )
+        })
         .collect();
 
     println!("Running plato-forge-pipeline with {} seeds...", seeds.len());

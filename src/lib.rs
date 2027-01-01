@@ -17,7 +17,8 @@ fn nano_id() -> u64 {
 
 fn nano_id_seeded(seed: u64) -> u64 {
     // Simple LCG for deterministic IDs in tests
-    seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407)
+    seed.wrapping_mul(6364136223846793005)
+        .wrapping_add(1442695040888963407)
 }
 
 // ─── Core types ─────────────────────────────────────────────────────────────
@@ -121,10 +122,16 @@ impl PipelineResult {
         self.tier_distribution.get("Live").copied().unwrap_or(0)
     }
     pub fn monitored_count(&self) -> usize {
-        self.tier_distribution.get("Monitored").copied().unwrap_or(0)
+        self.tier_distribution
+            .get("Monitored")
+            .copied()
+            .unwrap_or(0)
     }
     pub fn human_gated_count(&self) -> usize {
-        self.tier_distribution.get("HumanGated").copied().unwrap_or(0)
+        self.tier_distribution
+            .get("HumanGated")
+            .copied()
+            .unwrap_or(0)
     }
 }
 
@@ -146,7 +153,9 @@ pub struct ExtractStage {
 
 impl Default for ExtractStage {
     fn default() -> Self {
-        Self { expansion_factor: 43 } // 59 seeds × 43 ≈ 2537 ≥ 2501
+        Self {
+            expansion_factor: 43,
+        } // 59 seeds × 43 ≈ 2537 ≥ 2501
     }
 }
 
@@ -154,7 +163,9 @@ impl Stage for ExtractStage {
     type Input = Vec<SeedInput>;
     type Output = Vec<Tile>;
 
-    fn name(&self) -> &'static str { "EXTRACT" }
+    fn name(&self) -> &'static str {
+        "EXTRACT"
+    }
 
     fn process(&self, seeds: Vec<SeedInput>) -> Vec<Tile> {
         let mut tiles = Vec::new();
@@ -183,12 +194,7 @@ impl Stage for ExtractStage {
                 let derived_id = nano_id_seeded(counter);
                 counter = counter.wrapping_add(1);
 
-                let variant_content = format!(
-                    "{} [variant:{} src:{}]",
-                    &seed.raw,
-                    i,
-                    &seed.source
-                );
+                let variant_content = format!("{} [variant:{} src:{}]", seed.raw, i, seed.source);
                 let byte_size = variant_content.len();
 
                 let confidence = clamp(0.3 + (i as f32 * 0.015) * seed.weight, 0.0, 1.0);
@@ -233,7 +239,9 @@ impl Stage for ValidateStage {
     type Input = Vec<Tile>;
     type Output = (Vec<Tile>, Vec<(Tile, String)>);
 
-    fn name(&self) -> &'static str { "VALIDATE" }
+    fn name(&self) -> &'static str {
+        "VALIDATE"
+    }
 
     fn process(&self, tiles: Vec<Tile>) -> (Vec<Tile>, Vec<(Tile, String)>) {
         let mut valid = Vec::new();
@@ -278,22 +286,34 @@ impl ValidateStage {
 pub struct ScoreStage;
 
 impl Default for ScoreStage {
-    fn default() -> Self { Self }
+    fn default() -> Self {
+        Self
+    }
 }
 
 impl Stage for ScoreStage {
     type Input = Vec<Tile>;
     type Output = Vec<Tile>;
 
-    fn name(&self) -> &'static str { "SCORE" }
+    fn name(&self) -> &'static str {
+        "SCORE"
+    }
 
     fn process(&self, mut tiles: Vec<Tile>) -> Vec<Tile> {
         for tile in &mut tiles {
             // Belief scoring: adjust based on content signals
             let content_density = content_density_score(&tile.content);
-            let tag_boost = if tile.tags.contains(&"seed".to_string()) { 0.1 } else { 0.0 };
+            let tag_boost = if tile.tags.contains(&"seed".to_string()) {
+                0.1
+            } else {
+                0.0
+            };
 
-            tile.confidence = clamp(tile.confidence + content_density * 0.2 + tag_boost, 0.0, 1.0);
+            tile.confidence = clamp(
+                tile.confidence + content_density * 0.2 + tag_boost,
+                0.0,
+                1.0,
+            );
             tile.trust = clamp(tile.trust + tag_boost, 0.0, 1.0);
             tile.relevance = clamp(tile.relevance + content_density * 0.15, 0.0, 1.0);
         }
@@ -304,7 +324,9 @@ impl Stage for ScoreStage {
 fn content_density_score(content: &str) -> f32 {
     let words = content.split_whitespace().count();
     let chars = content.len();
-    if chars == 0 { return 0.0; }
+    if chars == 0 {
+        return 0.0;
+    }
     let ratio = words as f32 / chars as f32;
     // Word density 0.1–0.2 is "normal prose" → score ~0.5
     clamp(ratio * 5.0, 0.0, 1.0)
@@ -330,7 +352,9 @@ impl Stage for TierStage {
     type Input = Vec<Tile>;
     type Output = Vec<Tile>;
 
-    fn name(&self) -> &'static str { "TIER" }
+    fn name(&self) -> &'static str {
+        "TIER"
+    }
 
     fn process(&self, mut tiles: Vec<Tile>) -> Vec<Tile> {
         for tile in &mut tiles {
@@ -358,7 +382,9 @@ impl Default for CommitStage {
     fn default() -> Self {
         // 2.2B model at 2 bytes/param = 4.4 GB; we assert 880:1 compression
         // 4_400_000_000 / 880 = 5_000_000 (5 MB tile budget)
-        Self { model_bytes: 4_400_000_000 }
+        Self {
+            model_bytes: 4_400_000_000,
+        }
     }
 }
 
@@ -373,14 +399,18 @@ impl Stage for CommitStage {
     type Input = (Vec<Tile>, Vec<(Tile, String)>);
     type Output = CommitOutput;
 
-    fn name(&self) -> &'static str { "COMMIT" }
+    fn name(&self) -> &'static str {
+        "COMMIT"
+    }
 
     fn process(&self, (tiles, already_rejected): (Vec<Tile>, Vec<(Tile, String)>)) -> CommitOutput {
         let mut tier_distribution: HashMap<String, usize> = HashMap::new();
         let mut committed = Vec::new();
 
         for tile in tiles {
-            let tier_key = tile.tier.as_ref()
+            let tier_key = tile
+                .tier
+                .as_ref()
                 .map(|t| t.to_string())
                 .unwrap_or_else(|| "Unknown".to_string());
             *tier_distribution.entry(tier_key).or_insert(0) += 1;
@@ -464,7 +494,13 @@ pub fn forge_pipeline_with_stages(
 // ─── Utility ────────────────────────────────────────────────────────────────
 
 fn clamp(v: f32, lo: f32, hi: f32) -> f32 {
-    if v < lo { lo } else if v > hi { hi } else { v }
+    if v < lo {
+        lo
+    } else if v > hi {
+        hi
+    } else {
+        v
+    }
 }
 
 // ─── Tests ──────────────────────────────────────────────────────────────────
@@ -474,22 +510,31 @@ mod tests {
     use super::*;
 
     fn make_seeds(n: usize) -> Vec<SeedInput> {
-        (0..n).map(|i| SeedInput::new(
-            format!("seed content number {} with enough words for density", i),
-            format!("source-{}", i),
-        )).collect()
+        (0..n)
+            .map(|i| {
+                SeedInput::new(
+                    format!("seed content number {} with enough words for density", i),
+                    format!("source-{}", i),
+                )
+            })
+            .collect()
     }
 
     // ── Stage unit tests ────────────────────────────────────────────────────
 
     #[test]
     fn test_extract_stage_expansion() {
-        let stage = ExtractStage { expansion_factor: 43 };
+        let stage = ExtractStage {
+            expansion_factor: 43,
+        };
         let seeds = make_seeds(59);
         let tiles = stage.process(seeds);
         // 59 seeds × 43 variants each = 2537 tiles (≥ 2501)
-        assert!(tiles.len() >= 2501,
-            "expected ≥2501 tiles, got {}", tiles.len());
+        assert!(
+            tiles.len() >= 2501,
+            "expected ≥2501 tiles, got {}",
+            tiles.len()
+        );
         // Each tile has an id
         for t in &tiles {
             assert!(t.id > 0);
@@ -501,14 +546,14 @@ mod tests {
         let stage = ValidateStage::default();
         let tiles = vec![
             Tile::new("valid content here", "src").with_id(1),
-            Tile::new("", "src").with_id(2),              // empty → rejected
-            Tile::new("ab", "src").with_id(3),             // too short → rejected
-            Tile::new("ok", "").with_id(4),                // missing source → rejected
+            Tile::new("", "src").with_id(2),   // empty → rejected
+            Tile::new("ab", "src").with_id(3), // too short → rejected
+            Tile::new("ok", "").with_id(4),    // missing source → rejected
             {
                 let mut t = Tile::new("null\0byte", "src");
                 t.id = 5;
                 t
-            },                                             // null byte → rejected
+            }, // null byte → rejected
         ];
         let (valid, rejected) = stage.process(tiles);
         assert_eq!(valid.len(), 1);
@@ -536,13 +581,19 @@ mod tests {
     fn test_tier_stage_classification() {
         let stage = TierStage::default();
         let mut high = Tile::new("x", "src").with_id(1);
-        high.confidence = 0.9; high.trust = 0.9; high.relevance = 0.9;
+        high.confidence = 0.9;
+        high.trust = 0.9;
+        high.relevance = 0.9;
 
         let mut mid = Tile::new("x", "src").with_id(2);
-        mid.confidence = 0.45; mid.trust = 0.45; mid.relevance = 0.45;
+        mid.confidence = 0.45;
+        mid.trust = 0.45;
+        mid.relevance = 0.45;
 
         let mut low = Tile::new("x", "src").with_id(3);
-        low.confidence = 0.1; low.trust = 0.1; low.relevance = 0.1;
+        low.confidence = 0.1;
+        low.trust = 0.1;
+        low.relevance = 0.1;
 
         let out = stage.process(vec![high, mid, low]);
         assert_eq!(out[0].tier, Some(DeployTier::Live));
@@ -552,7 +603,9 @@ mod tests {
 
     #[test]
     fn test_commit_stage_compression_and_distribution() {
-        let stage = CommitStage { model_bytes: 4_400_000_000 };
+        let stage = CommitStage {
+            model_bytes: 4_400_000_000,
+        };
 
         let mut t1 = Tile::new("a".repeat(1000), "src").with_id(1);
         t1.tier = Some(DeployTier::Live);
@@ -578,19 +631,29 @@ mod tests {
         let result = forge_pipeline(seeds);
 
         assert!(!result.tiles_produced.is_empty(), "should produce tiles");
-        assert!(result.compression_ratio > 0.0, "compression ratio must be positive");
-        assert!(!result.tier_distribution.is_empty(), "tier distribution must be non-empty");
+        assert!(
+            result.compression_ratio > 0.0,
+            "compression ratio must be positive"
+        );
+        assert!(
+            !result.tier_distribution.is_empty(),
+            "tier distribution must be non-empty"
+        );
     }
 
     #[test]
     fn test_pipeline_all_rejected() {
         // Seeds that produce tiles which fail validation (empty content)
-        let seeds = vec![
-            SeedInput { raw: String::new(), source: "src".to_string(), weight: 1.0 },
-        ];
+        let seeds = vec![SeedInput {
+            raw: String::new(),
+            source: "src".to_string(),
+            weight: 1.0,
+        }];
 
         // Use a custom extract that produces a single empty-content tile
-        let extract = ExtractStage { expansion_factor: 1 };
+        let extract = ExtractStage {
+            expansion_factor: 1,
+        };
         let validate = ValidateStage::default();
         let score = ScoreStage;
         let tier = TierStage::default();
@@ -598,15 +661,18 @@ mod tests {
 
         let result = forge_pipeline_with_stages(seeds, extract, validate, score, tier, commit);
         // Empty raw → tile content is empty → rejected by validate
-        assert!(result.tiles_produced.is_empty() || result.tiles_rejected.len() > 0,
-            "all-rejected or empty result expected");
+        assert!(
+            result.tiles_produced.is_empty() || result.tiles_rejected.len() > 0,
+            "all-rejected or empty result expected"
+        );
     }
 
     #[test]
     fn test_pipeline_mixed_tiers() {
         // Use varied weights to produce a mix of tier outcomes
         let seeds: Vec<SeedInput> = vec![
-            SeedInput::new("high quality seed with many informative words", "high-src").with_weight(2.0),
+            SeedInput::new("high quality seed with many informative words", "high-src")
+                .with_weight(2.0),
             SeedInput::new("medium quality content here", "mid-src").with_weight(1.0),
             SeedInput::new("low", "low-src").with_weight(0.1),
         ];
@@ -618,8 +684,11 @@ mod tests {
         assert!(total > 0);
 
         // At least two tiers represented
-        assert!(result.tier_distribution.len() >= 2,
-            "expected mixed tiers, got: {:?}", result.tier_distribution);
+        assert!(
+            result.tier_distribution.len() >= 2,
+            "expected mixed tiers, got: {:?}",
+            result.tier_distribution
+        );
     }
 
     // ── Compression ratio test ───────────────────────────────────────────────
@@ -628,17 +697,21 @@ mod tests {
     fn test_compression_ratio_880_to_1() {
         // Use a commit stage tuned so tile budget matches 5MB from 4.4GB model
         // We test the ratio formula; actual tile bytes depend on content
-        let commit = CommitStage { model_bytes: 4_400_000_000 };
+        let commit = CommitStage {
+            model_bytes: 4_400_000_000,
+        };
 
         // Create tiles totalling ~5MB (5_000_000 bytes)
         let tile_count = 5000;
         let content = "x".repeat(1000); // 1000 bytes each → 5MB total
-        let tiles: Vec<Tile> = (0..tile_count).map(|i| {
-            let mut t = Tile::new(content.clone(), "src").with_id(i as u64 + 1);
-            t.tier = Some(DeployTier::Live);
-            t.byte_size = 1000;
-            t
-        }).collect();
+        let tiles: Vec<Tile> = (0..tile_count)
+            .map(|i| {
+                let mut t = Tile::new(content.clone(), "src").with_id(i as u64 + 1);
+                t.tier = Some(DeployTier::Live);
+                t.byte_size = 1000;
+                t
+            })
+            .collect();
 
         let out = commit.process((tiles, vec![]));
         let ratio = out.compression_ratio;
@@ -646,7 +719,8 @@ mod tests {
         // 4_400_000_000 / 5_000_000 = 880.0
         assert!(
             (ratio - 880.0).abs() < 0.01,
-            "expected compression ratio ~880:1, got {:.2}", ratio
+            "expected compression ratio ~880:1, got {:.2}",
+            ratio
         );
     }
 
@@ -662,10 +736,18 @@ mod tests {
         let human_gated = result.human_gated_count();
 
         // For well-formed seeds, Live should dominate
-        assert!(live > monitored,
-            "Live ({}) should exceed Monitored ({}) for good input", live, monitored);
-        assert!(live > human_gated,
-            "Live ({}) should exceed HumanGated ({}) for good input", live, human_gated);
+        assert!(
+            live > monitored,
+            "Live ({}) should exceed Monitored ({}) for good input",
+            live,
+            monitored
+        );
+        assert!(
+            live > human_gated,
+            "Live ({}) should exceed HumanGated ({}) for good input",
+            live,
+            human_gated
+        );
     }
 
     // ── Edge cases ───────────────────────────────────────────────────────────
@@ -681,7 +763,9 @@ mod tests {
     #[test]
     fn test_single_tile() {
         let seeds = vec![SeedInput::new("a single seed input tile", "single-src")];
-        let extract = ExtractStage { expansion_factor: 1 };
+        let extract = ExtractStage {
+            expansion_factor: 1,
+        };
         let result = forge_pipeline_with_stages(
             seeds,
             extract,
@@ -696,7 +780,10 @@ mod tests {
 
     #[test]
     fn test_all_tiles_fail_validation() {
-        let stage = ValidateStage { min_content_len: 10_000, max_content_len: 10_001 };
+        let stage = ValidateStage {
+            min_content_len: 10_000,
+            max_content_len: 10_001,
+        };
         let tiles = vec![
             Tile::new("short", "src").with_id(1),
             Tile::new("also short", "src").with_id(2),
@@ -708,12 +795,17 @@ mod tests {
 
     #[test]
     fn test_59_seeds_produce_2501_tiles() {
-        let stage = ExtractStage { expansion_factor: 43 };
+        let stage = ExtractStage {
+            expansion_factor: 43,
+        };
         let seeds = make_seeds(59);
         let tiles = stage.process(seeds);
         // 59 × 43 = 2537 ≥ 2501, demonstrating JC1's actual forge result
-        assert!(tiles.len() >= 2501,
-            "JC1's 59 seeds should expand to ≥2501 tiles, got {}", tiles.len());
+        assert!(
+            tiles.len() >= 2501,
+            "JC1's 59 seeds should expand to ≥2501 tiles, got {}",
+            tiles.len()
+        );
     }
 
     #[test]
